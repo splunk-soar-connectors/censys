@@ -149,6 +149,17 @@ def test_streaming_response_honors_action_deadline(monkeypatch):
         raise AssertionError("expected the response deadline to fail closed")
 
 
+def test_request_deadline_fails_closed_outside_main_thread(monkeypatch):
+    monkeypatch.setattr(censys_rest.threading, "current_thread", lambda: object())
+    monkeypatch.setattr(censys_rest.threading, "main_thread", lambda: object())
+
+    try:
+        with censys_rest._wallclock_deadline(10):
+            raise AssertionError("deadline guard should not run")
+    except censys_rest.CensysDeadlineError as e:
+        assert "cannot be enforced" in str(e)
+
+
 def test_search_rejects_more_rows_than_requested(monkeypatch):
     search = CensysSearch({})
     monkeypatch.setattr(

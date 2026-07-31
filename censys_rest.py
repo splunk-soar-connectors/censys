@@ -12,7 +12,10 @@
 # the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
 # either express or implied. See the License for the specific language governing permissions
 # and limitations under the License.
+import contextlib
 import json
+import signal
+import threading
 import time
 
 import phantom.app as phantom
@@ -38,6 +41,42 @@ SENSITIVE_HTTP_HEADERS = {
     "set_cookie",
     "www_authenticate",
 }
+
+
+class CensysDeadlineError(Exception):
+    pass
+
+
+@contextlib.contextmanager
+def _wallclock_deadline(deadline):
+    if deadline is None:
+        yield
+        return
+
+    if not hasattr(signal, "setitimer") or threading.current_thread() is not threading.main_thread():
+        raise CensysDeadlineError("A wall-clock request deadline cannot be enforced in this worker")
+
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise CensysDeadlineError("Censys request exceeded the action-level time limit")
+
+    previous_handler = signal.getsignal(signal.SIGALRM)
+    previous_timer = signal.getitimer(signal.ITIMER_REAL)
+    started_at = time.monotonic()
+
+    def _raise_timeout(_signum, _frame):
+        raise CensysDeadlineError("Censys request exceeded the action-level time limit")
+
+    signal.signal(signal.SIGALRM, _raise_timeout)
+    signal.setitimer(signal.ITIMER_REAL, remaining)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
+        if previous_timer[0] > 0:
+            elapsed = time.monotonic() - started_at
+            signal.setitimer(signal.ITIMER_REAL, max(previous_timer[0] - elapsed, 1e-6), previous_timer[1])
 
 
 def redact_sensitive_headers(value, inside_headers=False):
@@ -138,14 +177,19 @@ def make_rest_call(
         timeout = (min(CENSYS_CONNECT_TIMEOUT, remaining), min(CENSYS_READ_TIMEOUT, remaining))
 
     try:
-        response = request_func(
-            f"{CENSYS_API_URL}{endpoint}",
-            json=data,
-            auth=(config[CENSYS_JSON_API_ID], config[CENSYS_JSON_SECRET]),
-            headers=headers,
-            timeout=timeout,
-            stream=True,
-        )
+        with _wallclock_deadline(deadline):
+            response = request_func(
+                f"{CENSYS_API_URL}{endpoint}",
+                json=data,
+                auth=(config[CENSYS_JSON_API_ID], config[CENSYS_JSON_SECRET]),
+                headers=headers,
+                timeout=timeout,
+                stream=True,
+            )
+            with response:
+                body = _read_bounded_response(response, max_response_bytes, deadline)
+    except CensysDeadlineError as e:
+        return action_result.set_status(phantom.APP_ERROR, str(e)), {}
     except Exception as e:
         return (
             action_result.set_status(
@@ -154,12 +198,6 @@ def make_rest_call(
             ),
             {},
         )
-
-    try:
-        with response:
-            body = _read_bounded_response(response, max_response_bytes, deadline)
-    except Exception as e:
-        return action_result.set_status(phantom.APP_ERROR, get_error_message_from_exception(e)), {}
 
     if response.status_code in not_found_statuses:
         return phantom.APP_SUCCESS, {}
