@@ -81,6 +81,34 @@ def _parse_json_body(action_result, body):
     return phantom.APP_SUCCESS, parsed
 
 
+def _has_api_error(resp_json):
+    if "error" in resp_json:
+        return True
+
+    api_code = resp_json.get("code")
+    if api_code is not None:
+        if isinstance(api_code, bool):
+            return True
+        if isinstance(api_code, str):
+            if not api_code.isascii() or not api_code.isdecimal():
+                return True
+            api_code = int(api_code)
+        if not isinstance(api_code, int) or not 200 <= api_code < 300:
+            return True
+
+    api_status = resp_json.get("status")
+    if api_status is not None:
+        if not isinstance(api_status, str):
+            return True
+        normalized_status = api_status.strip().casefold()
+        if normalized_status.isascii() and normalized_status.isdecimal():
+            return not 200 <= int(normalized_status) < 300
+        if normalized_status not in {"ok", "success"}:
+            return True
+
+    return False
+
+
 def make_rest_call(
     endpoint,
     action_result,
@@ -89,6 +117,7 @@ def make_rest_call(
     method="post",
     timeout=CENSYS_DEFAULT_TIMEOUT,
     max_response_bytes=CENSYS_MAX_RESPONSE_BYTES,
+    not_found_statuses=(),
 ):
     request_func = getattr(requests, method)
     headers = {"Content-type": "application/json", "Accept": "text/plain"}
@@ -117,6 +146,9 @@ def make_rest_call(
     except Exception as e:
         return action_result.set_status(phantom.APP_ERROR, get_error_message_from_exception(e)), {}
 
+    if response.status_code in not_found_statuses:
+        return phantom.APP_SUCCESS, {}
+
     if response.status_code != 200:
         return parse_http_error(action_result, response, body), {}
 
@@ -124,8 +156,7 @@ def make_rest_call(
     if phantom.is_fail(ret_val):
         return ret_val, {}
 
-    api_code = resp_json.get("code")
-    if resp_json.get("status") == "error" or resp_json.get("error") or (isinstance(api_code, int) and not 200 <= api_code < 300):
+    if _has_api_error(resp_json):
         return parse_http_error(action_result, response, body), {}
 
     return phantom.APP_SUCCESS, redact_sensitive_headers(resp_json)
