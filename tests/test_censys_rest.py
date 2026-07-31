@@ -137,6 +137,18 @@ def test_response_is_rejected_before_exceeding_byte_budget(monkeypatch):
     assert "exceeded" in result.message
 
 
+def test_streaming_response_honors_action_deadline(monkeypatch):
+    response = FakeResponse(200, b"{}")
+    monkeypatch.setattr(censys_rest.time, "monotonic", lambda: 2)
+
+    try:
+        censys_rest._read_bounded_response(response, 32, deadline=1)
+    except TimeoutError as e:
+        assert "time limit" in str(e)
+    else:
+        raise AssertionError("expected the response deadline to fail closed")
+
+
 def test_search_rejects_more_rows_than_requested(monkeypatch):
     search = CensysSearch({})
     monkeypatch.setattr(

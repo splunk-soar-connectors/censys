@@ -52,6 +52,7 @@ class CensysSearch:
             initial_page_size,
             limit,
             timeout=timeout,
+            deadline=deadline,
         )
         if phantom.is_fail(ret_val):
             return action_result.get_status(), None
@@ -79,6 +80,7 @@ class CensysSearch:
                 limit,
                 requested_cursor,
                 timeout=timeout,
+                deadline=deadline,
             )
             if phantom.is_fail(ret_val):
                 return action_result.get_status(), next_response
@@ -119,7 +121,7 @@ class CensysSearch:
             return action_result.set_status(phantom.APP_ERROR, "Censys search response exceeded the requested page size"), None
         return phantom.APP_SUCCESS, hits
 
-    def _search_call(self, action_result, dataset, q, per_page, limit, cursor="", timeout=CENSYS_DEFAULT_TIMEOUT):
+    def _search_call(self, action_result, dataset, q, per_page, limit, cursor="", timeout=CENSYS_DEFAULT_TIMEOUT, deadline=None):
         cursor_q = "" if cursor == "" else f"&cursor={cursor}"
         endpoint_url = self._endpoint.format(dataset=dataset, q=q, per_page=min(limit, per_page))
         return make_rest_call(
@@ -128,6 +130,7 @@ class CensysSearch:
             self.app_config,
             method=self._req_method,
             timeout=timeout,
+            deadline=deadline,
         )
 
     def _check_datapath(self, datadict):

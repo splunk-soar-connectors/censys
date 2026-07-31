@@ -13,17 +13,20 @@
 # either express or implied. See the License for the specific language governing permissions
 # and limitations under the License.
 import json
+import time
 
 import phantom.app as phantom
 import requests
 
 from censys_consts import (
     CENSYS_API_URL,
+    CENSYS_CONNECT_TIMEOUT,
     CENSYS_DEFAULT_TIMEOUT,
     CENSYS_ERR_JSON_DECODE,
     CENSYS_JSON_API_ID,
     CENSYS_JSON_SECRET,
     CENSYS_MAX_RESPONSE_BYTES,
+    CENSYS_READ_TIMEOUT,
 )
 from censys_validation import get_error_message_from_exception
 
@@ -51,7 +54,10 @@ def redact_sensitive_headers(value, inside_headers=False):
     return value
 
 
-def _read_bounded_response(response, max_response_bytes):
+def _read_bounded_response(response, max_response_bytes, deadline=None):
+    if deadline is not None and time.monotonic() >= deadline:
+        raise TimeoutError("Censys response exceeded the action-level time limit")
+
     content_length = response.headers.get("Content-Length")
     if content_length:
         try:
@@ -63,6 +69,8 @@ def _read_bounded_response(response, max_response_bytes):
 
     body = bytearray()
     for chunk in response.iter_content(chunk_size=64 * 1024):
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError("Censys response exceeded the action-level time limit")
         if not chunk:
             continue
         if len(body) + len(chunk) > max_response_bytes:
@@ -118,9 +126,16 @@ def make_rest_call(
     timeout=CENSYS_DEFAULT_TIMEOUT,
     max_response_bytes=CENSYS_MAX_RESPONSE_BYTES,
     not_found_statuses=(),
+    deadline=None,
 ):
     request_func = getattr(requests, method)
     headers = {"Content-type": "application/json", "Accept": "text/plain"}
+
+    if deadline is not None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return action_result.set_status(phantom.APP_ERROR, "Censys request exceeded the action-level time limit"), {}
+        timeout = (min(CENSYS_CONNECT_TIMEOUT, remaining), min(CENSYS_READ_TIMEOUT, remaining))
 
     try:
         response = request_func(
@@ -142,7 +157,7 @@ def make_rest_call(
 
     try:
         with response:
-            body = _read_bounded_response(response, max_response_bytes)
+            body = _read_bounded_response(response, max_response_bytes, deadline)
     except Exception as e:
         return action_result.set_status(phantom.APP_ERROR, get_error_message_from_exception(e)), {}
 
