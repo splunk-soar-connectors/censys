@@ -12,10 +12,19 @@
 # the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
 # either express or implied. See the License for the specific language governing permissions
 # and limitations under the License.
+import json
+
 import phantom.app as phantom
 import requests
 
-from censys_consts import CENSYS_API_URL, CENSYS_DEFAULT_TIMEOUT, CENSYS_ERR_JSON_DECODE, CENSYS_JSON_API_ID, CENSYS_JSON_SECRET
+from censys_consts import (
+    CENSYS_API_URL,
+    CENSYS_DEFAULT_TIMEOUT,
+    CENSYS_ERR_JSON_DECODE,
+    CENSYS_JSON_API_ID,
+    CENSYS_JSON_SECRET,
+    CENSYS_MAX_RESPONSE_BYTES,
+)
 from censys_validation import get_error_message_from_exception
 
 
@@ -42,7 +51,45 @@ def redact_sensitive_headers(value, inside_headers=False):
     return value
 
 
-def make_rest_call(endpoint, action_result, config, data=None, method="post"):
+def _read_bounded_response(response, max_response_bytes):
+    content_length = response.headers.get("Content-Length")
+    if content_length:
+        try:
+            if int(content_length) > max_response_bytes:
+                raise ValueError(f"Censys response exceeded the {max_response_bytes}-byte limit")
+        except ValueError as e:
+            if "exceeded" in str(e):
+                raise
+
+    body = bytearray()
+    for chunk in response.iter_content(chunk_size=64 * 1024):
+        if not chunk:
+            continue
+        if len(body) + len(chunk) > max_response_bytes:
+            raise ValueError(f"Censys response exceeded the {max_response_bytes}-byte limit")
+        body.extend(chunk)
+    return bytes(body)
+
+
+def _parse_json_body(action_result, body):
+    try:
+        parsed = json.loads(body)
+    except Exception as e:
+        return action_result.set_status(phantom.APP_ERROR, CENSYS_ERR_JSON_DECODE.format(e)), None
+    if not isinstance(parsed, dict):
+        return action_result.set_status(phantom.APP_ERROR, "Censys returned a non-object JSON response"), None
+    return phantom.APP_SUCCESS, parsed
+
+
+def make_rest_call(
+    endpoint,
+    action_result,
+    config,
+    data=None,
+    method="post",
+    timeout=CENSYS_DEFAULT_TIMEOUT,
+    max_response_bytes=CENSYS_MAX_RESPONSE_BYTES,
+):
     request_func = getattr(requests, method)
     headers = {"Content-type": "application/json", "Accept": "text/plain"}
 
@@ -52,7 +99,8 @@ def make_rest_call(endpoint, action_result, config, data=None, method="post"):
             json=data,
             auth=(config[CENSYS_JSON_API_ID], config[CENSYS_JSON_SECRET]),
             headers=headers,
-            timeout=CENSYS_DEFAULT_TIMEOUT,
+            timeout=timeout,
+            stream=True,
         )
     except Exception as e:
         return (
@@ -63,38 +111,33 @@ def make_rest_call(endpoint, action_result, config, data=None, method="post"):
             {},
         )
 
-    if response.status_code == 429:
-        return action_result.set_status(phantom.APP_ERROR, "Censys rate limit exceeded; retry later"), {}
+    try:
+        with response:
+            body = _read_bounded_response(response, max_response_bytes)
+    except Exception as e:
+        return action_result.set_status(phantom.APP_ERROR, get_error_message_from_exception(e)), {}
 
     if response.status_code != 200:
-        return parse_http_error(action_result, response), {}
+        return parse_http_error(action_result, response, body), {}
 
-    try:
-        resp_json = response.json()
-    except Exception as e:
-        return (
-            action_result.set_status(phantom.APP_ERROR, CENSYS_ERR_JSON_DECODE.format(e)),
-            {},
-        )
+    ret_val, resp_json = _parse_json_body(action_result, body)
+    if phantom.is_fail(ret_val):
+        return ret_val, {}
 
     api_code = resp_json.get("code")
     if resp_json.get("status") == "error" or resp_json.get("error") or (isinstance(api_code, int) and not 200 <= api_code < 300):
-        return parse_http_error(action_result, response), {}
+        return parse_http_error(action_result, response, body), {}
 
     return phantom.APP_SUCCESS, redact_sensitive_headers(resp_json)
 
 
-def parse_http_error(action_result, r):
+def parse_http_error(action_result, r, body):
     if "json" not in r.headers.get("Content-Type", ""):
         return action_result.set_status(phantom.APP_ERROR, f"Censys returned HTTP status {r.status_code}")
 
-    try:
-        resp_json = r.json()
-    except Exception as e:
-        return (
-            action_result.set_status(phantom.APP_ERROR, CENSYS_ERR_JSON_DECODE.format(e)),
-            None,
-        )
+    ret_val, resp_json = _parse_json_body(action_result, body)
+    if phantom.is_fail(ret_val):
+        return ret_val
 
     message = "Server returned error with status: {}, Type: {}, Detail: {}".format(
         resp_json.get("code", resp_json.get("status", r.status_code)),
