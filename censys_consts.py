@@ -43,6 +43,10 @@ CENSYS_INT_ERR_MSG = "Please provide a valid integer value in the {key}"
 CENSYS_LIMIT_KEY = "'limit' action parameter"
 
 CENSYS_DEFAULT_TIMEOUT = 120
+CENSYS_ACTION_TIMEOUT = 120
+CENSYS_CONNECT_TIMEOUT = 10
+CENSYS_READ_TIMEOUT = 30
+CENSYS_MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 
 # Action names
 CENSYS_TEST_CONNECTIVITY_ACTION = "test_connectivity"

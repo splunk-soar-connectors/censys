@@ -63,6 +63,7 @@ class CensysConnector(BaseConnector):
             action_result,
             self.get_config(),
             method=req_method,
+            not_found_statuses=(404,),
         )
 
         if phantom.is_fail(ret_val):
@@ -162,10 +163,10 @@ class CensysConnector(BaseConnector):
         ret_val, response = self._handle_lookup(param[CENSYS_JSON_SHA256], "certificates", action_result)
 
         if phantom.is_fail(ret_val):
-            message = action_result.get_message()
-            if "do not know anything" in message:
-                return action_result.set_status(phantom.APP_SUCCESS, CENSYS_NO_INFO)
             return ret_val
+
+        if not response:
+            return action_result.set_status(phantom.APP_SUCCESS, CENSYS_NO_INFO)
 
         # summary
         parsed = response.get("parsed", {})

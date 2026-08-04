@@ -12,9 +12,11 @@
 # the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
 # either express or implied. See the License for the specific language governing permissions
 # and limitations under the License.
+import time
+
 import phantom.app as phantom
 
-from censys_consts import CENSYS_API_METHOD_MAP, CENSYS_JSON_QUERY, CENSYS_LIMIT_KEY
+from censys_consts import CENSYS_ACTION_TIMEOUT, CENSYS_API_METHOD_MAP, CENSYS_DEFAULT_TIMEOUT, CENSYS_JSON_QUERY, CENSYS_LIMIT_KEY
 from censys_rest import make_rest_call
 from censys_validation import validate_integer, validate_is_positive
 
@@ -38,11 +40,27 @@ class CensysSearch:
         if phantom.is_fail(ret_val):
             return action_result.get_status(), None
 
-        ret_val, response = self._search_call(action_result, dataset, query, per_page, limit)
+        deadline = time.monotonic() + CENSYS_ACTION_TIMEOUT
+        initial_page_size = min(per_page, limit)
+        timeout = self._remaining_timeout(action_result, deadline)
+        if timeout is None:
+            return action_result.get_status(), None
+        ret_val, response = self._search_call(
+            action_result,
+            dataset,
+            query,
+            initial_page_size,
+            limit,
+            timeout=timeout,
+            deadline=deadline,
+        )
         if phantom.is_fail(ret_val):
             return action_result.get_status(), None
 
-        hits = self._get_hits(response) or []
+        ret_val, hits = self._validated_hits(action_result, response, initial_page_size)
+        if phantom.is_fail(ret_val):
+            return action_result.get_status(), None
+        response.get("result", {})["hits"] = hits
         next_cursor = self._get_next(response) or ""
         total = self._get_total(response)
 
@@ -50,13 +68,28 @@ class CensysSearch:
         max_pages = max(1, (limit + per_page - 1) // per_page)
         while next_cursor and len(hits) < limit and page_count < max_pages:
             requested_cursor = next_cursor
-            ret_val, next_response = self._search_call(action_result, dataset, query, min(per_page, limit - len(hits)), limit, requested_cursor)
+            requested_page_size = min(per_page, limit - len(hits))
+            timeout = self._remaining_timeout(action_result, deadline)
+            if timeout is None:
+                return action_result.get_status(), None
+            ret_val, next_response = self._search_call(
+                action_result,
+                dataset,
+                query,
+                requested_page_size,
+                limit,
+                requested_cursor,
+                timeout=timeout,
+                deadline=deadline,
+            )
             if phantom.is_fail(ret_val):
                 return action_result.get_status(), next_response
-            next_hits = self._get_hits(next_response) or []
+            ret_val, next_hits = self._validated_hits(action_result, next_response, requested_page_size)
+            if phantom.is_fail(ret_val):
+                return action_result.get_status(), None
             if not next_hits:
                 break
-            hits.extend(next_hits)
+            hits.extend(next_hits[: limit - len(hits)])
             page_count += 1
             next_cursor = self._get_next(next_response) or ""
             if next_cursor == requested_cursor:
@@ -71,7 +104,24 @@ class CensysSearch:
         summary_data["total_available_records"] = total
         return action_result.set_status(phantom.APP_SUCCESS), response
 
-    def _search_call(self, action_result, dataset, q, per_page, limit, cursor=""):
+    @staticmethod
+    def _remaining_timeout(action_result, deadline):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            action_result.set_status(phantom.APP_ERROR, "Censys search exceeded the action-level time limit")
+            return None
+        return min(CENSYS_DEFAULT_TIMEOUT, remaining)
+
+    @classmethod
+    def _validated_hits(cls, action_result, response, requested_page_size):
+        hits = cls._get_hits(response)
+        if not isinstance(hits, list):
+            return action_result.set_status(phantom.APP_ERROR, "Censys search response did not contain a valid hits list"), None
+        if len(hits) > requested_page_size:
+            return action_result.set_status(phantom.APP_ERROR, "Censys search response exceeded the requested page size"), None
+        return phantom.APP_SUCCESS, hits
+
+    def _search_call(self, action_result, dataset, q, per_page, limit, cursor="", timeout=CENSYS_DEFAULT_TIMEOUT, deadline=None):
         cursor_q = "" if cursor == "" else f"&cursor={cursor}"
         endpoint_url = self._endpoint.format(dataset=dataset, q=q, per_page=min(limit, per_page))
         return make_rest_call(
@@ -79,6 +129,8 @@ class CensysSearch:
             action_result,
             self.app_config,
             method=self._req_method,
+            timeout=timeout,
+            deadline=deadline,
         )
 
     def _check_datapath(self, datadict):
