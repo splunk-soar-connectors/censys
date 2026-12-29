@@ -33,7 +33,6 @@ from censys_consts import (
 )
 from censys_validation import get_error_message_from_exception
 
-
 SENSITIVE_HTTP_HEADERS = {
     "authorization",
     "cookie",

@@ -16,15 +16,14 @@ import sys
 import types
 from pathlib import Path
 
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 phantom_package = types.ModuleType("phantom")
 phantom_app = types.ModuleType("phantom.app")
 APP_SUCCESS = 0
 APP_ERROR = 1
-setattr(phantom_app, "APP_SUCCESS", APP_SUCCESS)
-setattr(phantom_app, "APP_ERROR", APP_ERROR)
-setattr(phantom_app, "is_fail", lambda status: status != APP_SUCCESS)
+phantom_app.APP_SUCCESS = APP_SUCCESS
+phantom_app.APP_ERROR = APP_ERROR
+phantom_app.is_fail = lambda status: status != APP_SUCCESS
 phantom_package.app = phantom_app
 sys.modules.setdefault("phantom", phantom_package)
 sys.modules.setdefault("phantom.app", phantom_app)
