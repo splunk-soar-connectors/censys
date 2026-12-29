@@ -91,7 +91,9 @@ def test_textual_rate_limit_code_fails_closed(monkeypatch):
 
 
 def test_malformed_status_fails_closed(monkeypatch):
-    result, status, parsed = _call(monkeypatch, 200, {"code": "200", "status": {"unexpected": True}})
+    result, status, parsed = _call(
+        monkeypatch, 200, {"code": "200", "status": {"unexpected": True}}
+    )
 
     assert status == APP_ERROR
     assert parsed == {}
@@ -112,7 +114,12 @@ def test_certificate_not_found_requires_explicit_http_status(monkeypatch):
 
 
 def test_error_text_does_not_convert_non_not_found_status_to_success(monkeypatch):
-    result, status, parsed = _call(monkeypatch, 429, {"message": "We do not know anything about this certificate"}, not_found_statuses=(404,))
+    result, status, parsed = _call(
+        monkeypatch,
+        429,
+        {"message": "We do not know anything about this certificate"},
+        not_found_statuses=(404,),
+    )
 
     assert status == APP_ERROR
     assert parsed == {}
@@ -187,7 +194,9 @@ def test_search_stops_on_empty_cursor_page(monkeypatch):
             {"result": {"hits": [], "links": {"next": "cursor"}, "total": 3}},
         ]
     )
-    monkeypatch.setattr(search, "_search_call", lambda *_args, **_kwargs: (APP_SUCCESS, next(responses)))
+    monkeypatch.setattr(
+        search, "_search_call", lambda *_args, **_kwargs: (APP_SUCCESS, next(responses))
+    )
     result = FakeActionResult()
     result.data = []
 

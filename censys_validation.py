@@ -39,7 +39,11 @@ def get_error_message_from_exception(e):
     except Exception as e:
         return f"Error occurred while fetching exception information: {e}"
 
-    return f"Error Code: {error_code}. Error Message: {error_msg}" if error_code else f"Error Message: {error_msg}"
+    return (
+        f"Error Code: {error_code}. Error Message: {error_msg}"
+        if error_code
+        else f"Error Message: {error_msg}"
+    )
 
 
 def validate_integer(action_result, parameter, key):

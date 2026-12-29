@@ -53,7 +53,10 @@ def _wallclock_deadline(deadline):
         yield
         return
 
-    if not hasattr(signal, "setitimer") or threading.current_thread() is not threading.main_thread():
+    if (
+        not hasattr(signal, "setitimer")
+        or threading.current_thread() is not threading.main_thread()
+    ):
         raise CensysDeadlineError("A wall-clock request deadline cannot be enforced in this worker")
 
     remaining = deadline - time.monotonic()
@@ -76,7 +79,9 @@ def _wallclock_deadline(deadline):
         signal.signal(signal.SIGALRM, previous_handler)
         if previous_timer[0] > 0:
             elapsed = time.monotonic() - started_at
-            signal.setitimer(signal.ITIMER_REAL, max(previous_timer[0] - elapsed, 1e-6), previous_timer[1])
+            signal.setitimer(
+                signal.ITIMER_REAL, max(previous_timer[0] - elapsed, 1e-6), previous_timer[1]
+            )
 
 
 def redact_sensitive_headers(value, inside_headers=False):
@@ -86,7 +91,9 @@ def redact_sensitive_headers(value, inside_headers=False):
             normalized_key = str(key).casefold().replace("-", "_")
             if inside_headers and normalized_key in SENSITIVE_HTTP_HEADERS:
                 continue
-            cleaned[key] = redact_sensitive_headers(child, inside_headers or normalized_key == "headers")
+            cleaned[key] = redact_sensitive_headers(
+                child, inside_headers or normalized_key == "headers"
+            )
         return cleaned
     if isinstance(value, list):
         return [redact_sensitive_headers(item, inside_headers) for item in value]
@@ -124,7 +131,9 @@ def _parse_json_body(action_result, body):
     except Exception as e:
         return action_result.set_status(phantom.APP_ERROR, CENSYS_ERR_JSON_DECODE.format(e)), None
     if not isinstance(parsed, dict):
-        return action_result.set_status(phantom.APP_ERROR, "Censys returned a non-object JSON response"), None
+        return action_result.set_status(
+            phantom.APP_ERROR, "Censys returned a non-object JSON response"
+        ), None
     return phantom.APP_SUCCESS, parsed
 
 
@@ -173,7 +182,9 @@ def make_rest_call(
     if deadline is not None:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            return action_result.set_status(phantom.APP_ERROR, "Censys request exceeded the action-level time limit"), {}
+            return action_result.set_status(
+                phantom.APP_ERROR, "Censys request exceeded the action-level time limit"
+            ), {}
         timeout = (min(CENSYS_CONNECT_TIMEOUT, remaining), min(CENSYS_READ_TIMEOUT, remaining))
 
     try:
@@ -217,7 +228,9 @@ def make_rest_call(
 
 def parse_http_error(action_result, r, body):
     if "json" not in r.headers.get("Content-Type", ""):
-        return action_result.set_status(phantom.APP_ERROR, f"Censys returned HTTP status {r.status_code}")
+        return action_result.set_status(
+            phantom.APP_ERROR, f"Censys returned HTTP status {r.status_code}"
+        )
 
     ret_val, resp_json = _parse_json_body(action_result, body)
     if phantom.is_fail(ret_val):

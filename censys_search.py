@@ -16,7 +16,13 @@ import time
 
 import phantom.app as phantom
 
-from censys_consts import CENSYS_ACTION_TIMEOUT, CENSYS_API_METHOD_MAP, CENSYS_DEFAULT_TIMEOUT, CENSYS_JSON_QUERY, CENSYS_LIMIT_KEY
+from censys_consts import (
+    CENSYS_ACTION_TIMEOUT,
+    CENSYS_API_METHOD_MAP,
+    CENSYS_DEFAULT_TIMEOUT,
+    CENSYS_JSON_QUERY,
+    CENSYS_LIMIT_KEY,
+)
 from censys_rest import make_rest_call
 from censys_validation import validate_integer, validate_is_positive
 
@@ -84,7 +90,9 @@ class CensysSearch:
             )
             if phantom.is_fail(ret_val):
                 return action_result.get_status(), next_response
-            ret_val, next_hits = self._validated_hits(action_result, next_response, requested_page_size)
+            ret_val, next_hits = self._validated_hits(
+                action_result, next_response, requested_page_size
+            )
             if phantom.is_fail(ret_val):
                 return action_result.get_status(), None
             if not next_hits:
@@ -108,7 +116,9 @@ class CensysSearch:
     def _remaining_timeout(action_result, deadline):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            action_result.set_status(phantom.APP_ERROR, "Censys search exceeded the action-level time limit")
+            action_result.set_status(
+                phantom.APP_ERROR, "Censys search exceeded the action-level time limit"
+            )
             return None
         return min(CENSYS_DEFAULT_TIMEOUT, remaining)
 
@@ -116,12 +126,26 @@ class CensysSearch:
     def _validated_hits(cls, action_result, response, requested_page_size):
         hits = cls._get_hits(response)
         if not isinstance(hits, list):
-            return action_result.set_status(phantom.APP_ERROR, "Censys search response did not contain a valid hits list"), None
+            return action_result.set_status(
+                phantom.APP_ERROR, "Censys search response did not contain a valid hits list"
+            ), None
         if len(hits) > requested_page_size:
-            return action_result.set_status(phantom.APP_ERROR, "Censys search response exceeded the requested page size"), None
+            return action_result.set_status(
+                phantom.APP_ERROR, "Censys search response exceeded the requested page size"
+            ), None
         return phantom.APP_SUCCESS, hits
 
-    def _search_call(self, action_result, dataset, q, per_page, limit, cursor="", timeout=CENSYS_DEFAULT_TIMEOUT, deadline=None):
+    def _search_call(
+        self,
+        action_result,
+        dataset,
+        q,
+        per_page,
+        limit,
+        cursor="",
+        timeout=CENSYS_DEFAULT_TIMEOUT,
+        deadline=None,
+    ):
         cursor_q = "" if cursor == "" else f"&cursor={cursor}"
         endpoint_url = self._endpoint.format(dataset=dataset, q=q, per_page=min(limit, per_page))
         return make_rest_call(

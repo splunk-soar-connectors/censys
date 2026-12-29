@@ -123,7 +123,9 @@ class CensysConnector(BaseConnector):
             return action_result.set_status(phantom.APP_SUCCESS, CENSYS_NO_INFO)
 
         summary_data["port"] = response.get("result", {}).get("services", [])[0].get("port")
-        summary_data["service_name"] = response.get("result", {}).get("services", [])[0].get("service_name")
+        summary_data["service_name"] = (
+            response.get("result", {}).get("services", [])[0].get("service_name")
+        )
 
         action_result.add_data(response)
 
@@ -160,7 +162,9 @@ class CensysConnector(BaseConnector):
         self.debug_print("Entering _lookup_certificate")
 
         action_result = self.add_action_result(ActionResult(param))
-        ret_val, response = self._handle_lookup(param[CENSYS_JSON_SHA256], "certificates", action_result)
+        ret_val, response = self._handle_lookup(
+            param[CENSYS_JSON_SHA256], "certificates", action_result
+        )
 
         if phantom.is_fail(ret_val):
             return ret_val
@@ -237,7 +241,9 @@ class CensysConnector(BaseConnector):
 
         self.debug_print("Exiting _lookup_domain")
 
-        return action_result.set_status(phantom.APP_ERROR, "This action is not yet supported by Censys in API v2")
+        return action_result.set_status(
+            phantom.APP_ERROR, "This action is not yet supported by Censys in API v2"
+        )
 
     def _query_domain(self, param):
         """Use handle_search to query the correct dataset with the query string"""
@@ -248,7 +254,9 @@ class CensysConnector(BaseConnector):
 
         self.debug_print("Exiting _query_domain")
 
-        return action_result.set_status(phantom.APP_ERROR, "This action is not yet supported by Censys in API v2")
+        return action_result.set_status(
+            phantom.APP_ERROR, "This action is not yet supported by Censys in API v2"
+        )
 
     def handle_action(self, param):
         action = self.get_action_identifier()
