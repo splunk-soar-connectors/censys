@@ -12,7 +12,7 @@
 # the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
 # either express or implied. See the License for the specific language governing permissions
 # and limitations under the License.
-from censys_consts import *
+import censys_consts as consts
 
 
 def _get_ctx_result(result):
@@ -28,7 +28,7 @@ def _get_ctx_result(result):
     if not ctx_result["status"]:
         ctx_result["message"] = message
 
-    if CENSYS_NO_INFO in message:
+    if consts.CENSYS_NO_INFO in message:
         ctx_result["message"] = message
 
     data = result.get_data()

@@ -21,7 +21,7 @@ import requests
 from phantom.action_result import ActionResult
 from phantom.base_connector import BaseConnector
 
-from censys_consts import *
+import censys_consts as consts
 from censys_rest import make_rest_call
 from censys_search import CensysSearch
 from censys_validation import is_ip
@@ -54,7 +54,7 @@ class CensysConnector(BaseConnector):
         return action_result.set_status(phantom.APP_SUCCESS, "Connectivity test passed")
 
     def _handle_lookup(self, query, dataset, action_result):
-        req_method, api = CENSYS_API_METHOD_MAP["info"]
+        req_method, api = consts.CENSYS_API_METHOD_MAP["info"]
 
         api_url = api.format(dataset=dataset, value=query)
 
@@ -102,15 +102,15 @@ class CensysConnector(BaseConnector):
 
         action_result = self.add_action_result(ActionResult(param))
         summary_data = action_result.update_summary({})
-        req_method, endpoint = CENSYS_API_METHOD_MAP["info"]
-        ip = param[CENSYS_JSON_IP]
+        req_method, endpoint = consts.CENSYS_API_METHOD_MAP["info"]
+        ip = param[consts.CENSYS_JSON_IP]
         if not is_ip(ip):
             return action_result.set_status(
                 phantom.APP_ERROR,
                 "Please provide a valid value in the 'ip' action parameter",
             )
         ret_val, response = make_rest_call(
-            endpoint.format(dataset=CENSYS_QUERY_HOSTS_DATASET, value=ip),
+            endpoint.format(dataset=consts.CENSYS_QUERY_HOSTS_DATASET, value=ip),
             action_result,
             self.get_config(),
             method=req_method,
@@ -120,7 +120,7 @@ class CensysConnector(BaseConnector):
             return action_result.get_status()
 
         if not response.get("result", {}).get("services"):
-            return action_result.set_status(phantom.APP_SUCCESS, CENSYS_NO_INFO)
+            return action_result.set_status(phantom.APP_SUCCESS, consts.CENSYS_NO_INFO)
 
         summary_data["port"] = response.get("result", {}).get("services", [])[0].get("port")
         summary_data["service_name"] = (
@@ -144,9 +144,9 @@ class CensysConnector(BaseConnector):
         ret_val, response = CensysSearch(self.get_config()).query_dataset(
             action_result,
             summary_data,
-            CENSYS_QUERY_HOSTS_DATASET,
+            consts.CENSYS_QUERY_HOSTS_DATASET,
             param,
-            CENSYS_QUERY_IP_DATA_PER_PAGE,
+            consts.CENSYS_QUERY_IP_DATA_PER_PAGE,
         )
 
         if phantom.is_fail(ret_val):
@@ -163,14 +163,14 @@ class CensysConnector(BaseConnector):
 
         action_result = self.add_action_result(ActionResult(param))
         ret_val, response = self._handle_lookup(
-            param[CENSYS_JSON_SHA256], "certificates", action_result
+            param[consts.CENSYS_JSON_SHA256], "certificates", action_result
         )
 
         if phantom.is_fail(ret_val):
             return ret_val
 
         if not response:
-            return action_result.set_status(phantom.APP_SUCCESS, CENSYS_NO_INFO)
+            return action_result.set_status(phantom.APP_SUCCESS, consts.CENSYS_NO_INFO)
 
         # summary
         parsed = response.get("parsed", {})
@@ -209,9 +209,9 @@ class CensysConnector(BaseConnector):
         ret_val, response = CensysSearch(self.get_config()).query_dataset(
             action_result,
             summary_data,
-            CENSYS_QUERY_CERTIFICATE_DATASET,
+            consts.CENSYS_QUERY_CERTIFICATE_DATASET,
             param,
-            CENSYS_QUERY_CERTIFICATE_DATA_PER_PAGE,
+            consts.CENSYS_QUERY_CERTIFICATE_DATA_PER_PAGE,
         )
         if phantom.is_fail(ret_val):
             return action_result.get_status()
@@ -265,17 +265,17 @@ class CensysConnector(BaseConnector):
 
         if action == phantom.ACTION_ID_TEST_ASSET_CONNECTIVITY:
             ret_val = self._test_connectivity(param)
-        elif action == CENSYS_LOOKUP_IP_ACTION:
+        elif action == consts.CENSYS_LOOKUP_IP_ACTION:
             ret_val = self._lookup_ip(param)
-        elif action == CENSYS_LOOKUP_DOMAIN_ACTION:
+        elif action == consts.CENSYS_LOOKUP_DOMAIN_ACTION:
             ret_val = self._lookup_domain(param)
-        elif action == CENSYS_LOOKUP_CERTIFICATE_ACTION:
+        elif action == consts.CENSYS_LOOKUP_CERTIFICATE_ACTION:
             ret_val = self._lookup_certificate(param)
-        elif action == CENSYS_QUERY_IP_ACTION:
+        elif action == consts.CENSYS_QUERY_IP_ACTION:
             ret_val = self._query_ip(param)
-        elif action == CENSYS_QUERY_DOMAIN_ACTION:
+        elif action == consts.CENSYS_QUERY_DOMAIN_ACTION:
             ret_val = self._query_domain(param)
-        elif action == CENSYS_QUERY_CERTIFICATE_ACTION:
+        elif action == consts.CENSYS_QUERY_CERTIFICATE_ACTION:
             ret_val = self._query_certificate(param)
 
         return ret_val
@@ -347,7 +347,7 @@ if __name__ == "__main__":
         login_url = BaseConnector._get_phantom_base_url() + "login"
         try:
             print("Accessing the Login page")
-            r = requests.get(login_url, verify=verify, timeout=CENSYS_DEFAULT_TIMEOUT)
+            r = requests.get(login_url, verify=verify, timeout=consts.CENSYS_DEFAULT_TIMEOUT)
             csrftoken = r.cookies["csrftoken"]
 
             data = dict()
@@ -365,7 +365,7 @@ if __name__ == "__main__":
                 verify=verify,
                 data=data,
                 headers=headers,
-                timeout=CENSYS_DEFAULT_TIMEOUT,
+                timeout=consts.CENSYS_DEFAULT_TIMEOUT,
             )
             session_id = r2.cookies["sessionid"]
         except Exception as e:
