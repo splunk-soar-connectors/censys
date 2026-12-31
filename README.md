@@ -1,7 +1,7 @@
 # Censys
 
 Publisher: Splunk <br>
-Connector Version: 2.2.6 <br>
+Connector Version: 2.2.7 <br>
 Product Vendor: Censys, Inc. <br>
 Product Name: Censys <br>
 Minimum Product Version: 7.0.0
