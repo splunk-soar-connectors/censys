@@ -4,7 +4,7 @@ Publisher: Splunk <br>
 Connector Version: 2.2.6 <br>
 Product Vendor: Censys, Inc. <br>
 Product Name: Censys <br>
-Minimum Product Version: 6.1.1
+Minimum Product Version: 7.0.0
 
 This app implements investigative actions to get information from the Censys search engine
 
