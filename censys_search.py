@@ -1,4 +1,4 @@
-# File: censys_search.py
+# This source file is censys_search.py.
 #
 # Copyright (c) 2016-2026 Splunk Inc.
 #

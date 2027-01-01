@@ -1,4 +1,4 @@
-# File: censys_rest.py
+# This source file is censys_rest.py.
 #
 # Copyright (c) 2016-2026 Splunk Inc.
 #

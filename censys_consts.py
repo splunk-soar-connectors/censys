@@ -1,4 +1,4 @@
-# File: censys_consts.py
+# This source file is censys_consts.py.
 #
 # Copyright (c) 2016-2026 Splunk Inc.
 #

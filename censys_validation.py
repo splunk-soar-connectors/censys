@@ -1,4 +1,4 @@
-# File: censys_validation.py
+# This source file is censys_validation.py.
 #
 # Copyright (c) 2016-2026 Splunk Inc.
 #

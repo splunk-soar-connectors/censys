@@ -1,4 +1,4 @@
-# File: censys_connector.py
+# This source file is censys_connector.py.
 #
 # Copyright (c) 2016-2026 Splunk Inc.
 #
